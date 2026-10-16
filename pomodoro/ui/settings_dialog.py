@@ -6,7 +6,7 @@ from .. import __version__
 from ..constants import FONT, THEME_ORDER
 from ..theme import sp, blend
 from ..widgets import RoundedButton, SegmentedControl, Toggle, paint_card, enable_drag
-from .prompt import MessageDialog
+from .prompt import ConfirmDialog, MessageDialog
 
 
 class SettingsDialog:
@@ -41,7 +41,6 @@ class SettingsDialog:
         close_btn = tk.Label(win, text="✕", font=(FONT, 12), fg=p["muted"], bg=p["card"],
                              cursor="hand2")
         close_btn.place(relx=1.0, x=sp(-20), y=sp(18), anchor="ne")
-        close_btn.bind("<Button-1>", lambda e: win.destroy())
         close_btn.bind("<Enter>", lambda e: close_btn.config(fg=p["work"]))
         close_btn.bind("<Leave>", lambda e: close_btn.config(fg=p["muted"]))
 
@@ -82,7 +81,13 @@ class SettingsDialog:
         anim_toggle = Toggle(win, app.animations, bg=p["card"], on_color=app.accent,
                              off_color=p["card3"])
         if not app.tray.available:
+            # 依赖缺失时把开关禁用并说明原因，避免用户拨动后设置被静默丢弃。
+            tray_toggle.set_value(False)
+            tray_toggle.configure(cursor="")
+            tray_toggle.unbind("<Button-1>")
             tray_toggle.bind("<Button-1>", lambda e: None)
+            tk.Label(win, text="（未安装 pystray，暂不可用）", font=(FONT, 8),
+                     fg=p["muted"], bg=p["card"]).place(x=sp(24), y=sp(328))
 
         rows = [("自动开始下一阶段", auto_toggle, 236), ("提示音", sound_toggle, 272),
                 ("系统托盘", tray_toggle, 308), ("启动动画", anim_toggle, 344)]
@@ -91,7 +96,18 @@ class SettingsDialog:
                      bg=p["card"]).place(x=sp(24), y=sp(y))
             toggle.place(relx=1.0, x=sp(-24), y=sp(y - 4), anchor="ne")
 
+        def snapshot():
+            """当前界面上所有可改项的快照，用来判断是否有未保存的修改。"""
+            return (work_entry.get().strip(), break_entry.get().strip(),
+                    long_entry.get().strip(), cycle_entry.get().strip(),
+                    auto_toggle.value, sound_toggle.value,
+                    tray_toggle.value, anim_toggle.value,
+                    theme_control.current)
+
+        initial = snapshot()
+
         def save_settings():
+            """校验并应用设置；成功返回 True，输入非法返回 False。"""
             try:
                 work = int(work_entry.get())
                 btime = int(break_entry.get())
@@ -100,20 +116,24 @@ class SettingsDialog:
                 if min(work, btime, ltime, cycles) <= 0:
                     raise ValueError
             except ValueError:
-                MessageDialog(app, "输入错误", "请输入大于 0 的整数").show()
-                return
+                MessageDialog(app, "输入错误", "请输入大于 0 的整数",
+                              parent=win).show()
+                return False
 
             core.apply_settings(work, btime, ltime, cycles, auto_toggle.value)
             app.sound_on = sound_toggle.value
             app.animations = anim_toggle.value
             new_theme = THEME_ORDER[theme_control.current]
-            tray_requested = tray_toggle.value and app.tray.available
+            # 用户的意图 vs 实际能否运行：依赖缺失时保留意图，装上依赖后即可生效，
+            # 而不是把用户的勾选悄悄改写成 False。
+            tray_wanted = tray_toggle.value
+            tray_requested = tray_wanted and app.tray.available
 
+            app.tray_on = tray_requested
             app.reset_timer()
             app.save_config()
 
             if tray_requested != app.tray.running:
-                app.tray_on = tray_requested
                 if tray_requested:
                     app.tray.start()
                 else:
@@ -125,6 +145,23 @@ class SettingsDialog:
             else:
                 app.sound_btn.config(text="♪" if app.sound_on else "♪̶")
                 app.save_config()
+            return True
+
+        def on_close(_=None):
+            """点 ✕ 时若有未保存的改动则询问，避免改动被静默丢弃。"""
+            if snapshot() == initial:
+                win.destroy()
+                return
+            if ConfirmDialog(app, "未保存的修改",
+                             "设置有改动尚未保存。\n是否保存这些修改？",
+                             confirm_text="保存", cancel_text="放弃",
+                             danger=False, parent=win).show():
+                save_settings()      # 输入非法时保持窗口打开，让用户修正
+            else:
+                win.destroy()
+
+        close_btn.bind("<Button-1>", on_close)
+        win.bind("<Escape>", on_close)
 
         RoundedButton(win, "保存", save_settings, width=120, height=40, radius=20,
                       fill=app.accent, fill_hover=blend(app.accent, "#FFFFFF", 0.25),

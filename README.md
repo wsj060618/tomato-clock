@@ -11,6 +11,14 @@
 
 番茄钟是一个面向 Windows 的番茄工作法计时器。程序完全本地运行，不联网、不收集数据；配置与统计保存在用户目录下。界面使用 Tkinter 构建，圆角与图标由 Pillow 自绘，系统托盘由 pystray 提供。
 
+## 界面预览
+
+| 深色主题 | 浅色主题 |
+| :---: | :---: |
+| ![深色主题](assets/screenshot-dark.png) | ![浅色主题](assets/screenshot-light.png) |
+
+> 截图由 `python tools/make_screenshot.py` 自动生成（需在真实桌面会话中运行）。
+
 ## 特性
 
 **计时**
@@ -66,8 +74,12 @@ python main.py
 ### 运行测试
 
 ```bash
-python -m unittest discover -s tests -v
+python tools/run_tests.py
 ```
+
+等价于 `python -m unittest discover -s tests -v`。该脚本会在受限权限环境
+（无法写入 `tempfile.mkdtemp()` 目录）下自动改用 `makedirs` 建临时目录，
+避免测试因环境问题假失败。
 
 ## 使用说明
 
@@ -120,10 +132,11 @@ tomato-clock/
 ├── pomodoro/
 │   ├── constants.py            # 常量、默认配置、主题配色
 │   ├── theme.py                # 主题、颜色工具与 DPI 缩放
-│   ├── storage.py              # 配置 / 统计持久化
+│   ├── storage.py              # 配置 / 统计持久化（原子写入）
 │   ├── timer.py                # 计时状态机（纯逻辑，可测试）
 │   ├── sound.py                # 提示音
 │   ├── tray.py                 # 系统托盘
+│   ├── layered.py              # Windows 分层窗口（悬浮球逐像素 alpha）
 │   ├── resources.py            # 资源路径（兼容打包）
 │   ├── widgets.py              # 自绘控件（Pillow 抗锯齿）
 │   └── ui/                     # 界面层
@@ -131,17 +144,21 @@ tomato-clock/
 │       ├── settings_dialog.py  # 设置窗
 │       ├── task_dialog.py      # 任务窗
 │       ├── history_dialog.py   # 历史记录
+│       ├── prompt.py           # 确认框 / 提示框
 │       ├── toast.py            # 浮层通知
 │       └── floating_ball.py    # 悬浮球
 ├── assets/
 │   ├── tomato.png              # 托盘图标（与 exe 同源）
-│   └── tomato.ico              # exe 图标
+│   ├── tomato.ico              # exe 图标
+│   └── screenshot-*.png        # README 界面截图（由脚本生成）
 ├── installer/
 │   ├── TomatoClock.iss         # Inno Setup 安装脚本
 │   └── ChineseSimplified.isl   # 安装向导中文翻译
 ├── tools/
 │   ├── make_icon.py            # 自绘图标生成脚本
+│   ├── make_screenshot.py      # 生成 README 界面截图
 │   ├── make_version_info.py    # 生成 exe 版本信息
+│   ├── run_tests.py            # 运行全部单元测试
 │   └── build_release.ps1       # 一键构建（打包 + 便携 zip + 安装包）
 └── tests/                      # 单元测试
 ```

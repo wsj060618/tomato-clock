@@ -1,5 +1,6 @@
 """主窗口：组装界面、计时状态机、托盘与各类弹窗。"""
 
+import math
 import time
 import tkinter as tk
 
@@ -43,6 +44,9 @@ class PomodoroApp:
         self._intro_done = False
         self._intro_start = 0.0
         self._dialogs = {}
+        self._tick_job = None
+        self._intro_job = None
+        self._save_warned = False
 
         self.toast = ToastManager(self)
         self.ball = FloatingBall(self)
@@ -85,6 +89,10 @@ class PomodoroApp:
         self.root.bind_all("<KeyPress-H>", lambda e: self._hotkey(self.show_history))
 
     def _hotkey(self, action):
+        # 主窗已收起为悬浮球时，全局快捷键不应继续生效：
+        # 否则用户在任何程序里按空格/R/S/H 都会误触番茄钟。
+        if not self.root.winfo_viewable():
+            return None
         if self._has_open_dialog():
             return None
         try:
@@ -124,44 +132,77 @@ class PomodoroApp:
 
     # ----------------------------- 启动动画 -----------------------------
     def _start_intro(self):
-        """启动时的淡入 + 环形进度扫过；关闭动画或不可用时直接结束。"""
+        """启动动画：窗口淡入 + 进度环从 12 点方向"扫"出当前进度。
+
+        环永远从"当前真实进度"的 0% 单调扫到 100%：
+        - 起点是空弧（而不是先把满环打回 0，那会出现"先退一点又弹回满"）；
+        - 缓出系数单调递增，所以动画期间环只会变长；
+        - 无论倒计时还是正计时，目标长度都取当前真实 progress。
+        """
         if not self.animations or not hasattr(self, "ring_arc"):
             self._intro_done = True
+            self._apply_alpha(1.0)
+            self.render()
             return
-        self._intro_value = max(0.0, self.core.display_value())
+        self._intro_done = False
         self._intro_start = time.perf_counter()
-        self._apply_intro(0.0, 0.0)
-        self.root.after(16, self._intro_tick)
+        # 定下这次入场要扫到的目标比例：
+        # 倒计时静止时是满环(1.0)；正计时静止时是空(0.0)，
+        # 此时没有可扫的内容，直接结束动画避免环一直不出现。
+        self._intro_target = self.core.progress(self.core.display_value())
+        if self._intro_target <= 0.0:
+            self._intro_done = True
+            self._apply_alpha(1.0)
+            self.render()
+            return
+        self._apply_intro_sweep(0.0)
+        self._intro_job = self.root.after(16, self._intro_tick)
 
     def _intro_tick(self):
         if self._intro_done:
             return
+        self._intro_job = None
         elapsed = time.perf_counter() - self._intro_start
         fade = min(1.0, elapsed / 0.35)
         sweep = min(1.0, elapsed / 0.45)
-        self._apply_intro(fade, sweep)
+        self._apply_alpha(fade)
+        self._apply_intro_sweep(sweep)
         if fade >= 1.0 and sweep >= 1.0:
             self._finish_intro()
         else:
-            self.root.after(16, self._intro_tick)
+            self._intro_job = self.root.after(16, self._intro_tick)
 
-    def _apply_intro(self, fade, sweep):
+    @staticmethod
+    def _sweep_factor(sweep):
+        """缓出曲线：0 -> 1，单调递增。"""
+        sweep = max(0.0, min(1.0, sweep))
+        return 1 - (1 - sweep) ** 3
+
+    def _apply_intro_sweep(self, sweep):
+        """入场扫过：从 12 点方向扫出"当前该有的进度"。
+
+        用 _intro_target（启动时定下的目标比例）而不是实时 display_value()：
+        正计时模式下 display_value() 恒为 0，用它做目标会导致环永远不出现。
+        """
+        if not hasattr(self, "ring_arc"):
+            return
+        target = getattr(self, "_intro_target", None)
+        if target is None:
+            target = self.core.progress(self.core.display_value())
+        self._paint_ring(target * self._sweep_factor(sweep))
+
+    def _apply_alpha(self, fade):
         try:
             self.root.attributes("-alpha", 1 - (1 - fade) ** 3)
         except tk.TclError:
             pass
-        fraction = self.core.progress(self._intro_value) * (1 - (1 - sweep) ** 3)
-        self.ring_canvas.itemconfig(
-            self.ring_arc, extent=-359.999 * fraction if fraction > 0 else 0)
 
     def _finish_intro(self):
         if self._intro_done:
             return
         self._intro_done = True
-        try:
-            self.root.attributes("-alpha", 1.0)
-        except tk.TclError:
-            pass
+        self._cancel_intro()
+        self._apply_alpha(1.0)
         self.render()
 
     # ----------------------------- 主界面 -----------------------------
@@ -257,6 +298,13 @@ class PomodoroApp:
                                           font=(FONT, 10, "bold"), bg=p["card"])
         self.settings_btn.place(relx=1.0, x=sp(-18), y=sp(386), anchor="ne")
 
+        # 重建界面（如切换主题）时按当前状态还原按钮文字：
+        # 计时进行中必须是「暂停」，否则界面会显示「开始」而计时仍在跑。
+        if self.core.is_running:
+            self.start_pause_btn.set_text("暂停")
+        elif self.core.elapsed_time > 0 or not self.core.is_working:
+            self.start_pause_btn.set_text("继续")
+
     def _make_draggable(self, widget):
         widget.bind("<Button-1>", self.on_drag_start)
         widget.bind("<B1-Motion>", self.on_drag_motion)
@@ -320,13 +368,38 @@ class PomodoroApp:
         self.reset_timer()
 
     def toggle_timer(self):
-        self._finish_intro()
+        # 不在这里 _finish_intro()：入场动画若正扫到一半，强行结束会让
+        # render() 瞬间把环补满，看着像"倒退又跳回满"。让动画自己跑完。
         self.core.toggle()
         self.start_pause_btn.set_text("暂停" if self.core.is_running else "继续")
         if self.core.is_running:
-            self._tick()
+            # 立刻重画一次：否则环要等 200ms 后的第一次 _tick 才更新，
+            # 点开始后进度环会"停一拍"再突然跳到当前进度。
+            self.render()
+            self._schedule_tick()
+        else:
+            self._cancel_tick()
+            self.render()
+
+    def _cancel_tick(self):
+        """取消尚未执行的 tick 任务，避免残留在 Tk 队列里形成第二条计时链。"""
+        if self._tick_job is not None:
+            try:
+                self.root.after_cancel(self._tick_job)
+            except (tk.TclError, ValueError):
+                pass
+            self._tick_job = None
+
+    def _schedule_tick(self, delay=200):
+        """只保留一条 tick 链：排新的之前先取消旧的。"""
+        self._cancel_tick()
+        try:
+            self._tick_job = self.root.after(delay, self._tick)
+        except tk.TclError:
+            self._tick_job = None
 
     def _tick(self):
+        self._tick_job = None
         if not self.core.is_running:
             return
         current, switched = self.core.tick()
@@ -336,7 +409,7 @@ class PomodoroApp:
         if switched:
             self._handle_phase_end()
         if self.core.is_running:
-            self.root.after(200, self._tick)
+            self._schedule_tick()
 
     def _handle_phase_end(self):
         title, message = self.core.last_event
@@ -349,16 +422,43 @@ class PomodoroApp:
         if self.core.auto_start:
             self.core.start()
             self.start_pause_btn.set_text("暂停")
+        else:
+            self._cancel_tick()
+
+    @staticmethod
+    def _ring_extent(fraction):
+        """把 0~1 的进度换算成 Tk 画弧的 extent。
+
+        返回 None 表示"进度为 0"：调用方应隐藏弧，
+        否则 Tk 会在 start 点画出一小段跨越两侧的弧，
+        看起来像"从左边长出来一点"。
+        负值 = 顺时针（从 12 点往右）。
+        """
+        fraction = max(0.0, min(1.0, fraction))
+        if fraction <= 0.0:
+            return None
+        return -359.999 * fraction
+
+    def _paint_ring(self, fraction):
+        """进度环的唯一绘制入口：fraction 为 0~1 的填充比例。"""
+        extent = self._ring_extent(fraction)
+        if extent is None:
+            self.ring_canvas.itemconfig(self.ring_arc, state="hidden")
+        else:
+            self.ring_canvas.itemconfig(self.ring_arc, state="normal", extent=extent)
+
+    def _draw_ring(self, current):
+        """按当前进度绘制环（倒计时：满->空；正计时：空->满）。"""
+        self._paint_ring(self.core.progress(current))
 
     def render(self, current=None):
         if current is None:
             current = self.core.display_value()
-        minutes = int(current // 60)
-        seconds = int(current % 60)
-        self.ring_canvas.itemconfig(self.time_item, text=f"{minutes:02d}:{seconds:02d}")
-        fraction = self.core.progress(current)
-        self.ring_canvas.itemconfig(self.ring_arc,
-                                    extent=-359.999 * fraction if fraction > 0 else 0)
+        self.ring_canvas.itemconfig(self.time_item, text=self._format_time(current))
+        # 入场动画期间由 _apply_intro_sweep 独占画环（它按 sweep 决定长度）。
+        # 动画结束后环始终跟随真实进度。
+        if self._intro_done:
+            self._draw_ring(current)
 
         self.accent = self.core.phase_color(self.palette)
         self.ring_canvas.itemconfig(self.ring_arc, outline=self.accent)
@@ -371,8 +471,23 @@ class PomodoroApp:
         self.title_label.config(fg=self.accent)
         self.status_label.config(text=self.core.phase_text(), fg=self.accent)
 
+    @staticmethod
+    def _format_time(current):
+        """把剩余/已用秒数格式化为 mm:ss（向上取整到整秒）。
+
+        向上取整是为了让倒计时读起来自然：25:00 应当完整停留一秒，
+        而不是刚点开始就变 24:59（向下截断会让 0.001 秒的流逝也跳一格，
+        看起来像"倒退")。这样 1 秒内显示 25:00、1~2 秒显示 24:59，
+        到 0 才显示 00:00，不会出现负数。
+        """
+        if current < 0:
+            current = 0.0
+        total = int(math.ceil(current - 1e-9)) if current > 0 else 0
+        return f"{total // 60:02d}:{total % 60:02d}"
+
     def reset_timer(self):
         self._finish_intro()
+        self._cancel_tick()
         self.core.reset()
         self.start_pause_btn.set_text("开始")
         self.render()
@@ -449,16 +564,37 @@ class PomodoroApp:
         self.config["sound"] = self.sound_on
         self.config["tray"] = self.tray_on
         self.config["animations"] = self.animations
-        storage.save_config(self.config)
+        return self._persist(storage.save_config(self.config))
 
     def save_stats(self):
-        storage.save_stats(self.stats)
+        return self._persist(storage.save_stats(self.stats))
+
+    def _persist(self, ok):
+        """写盘失败必须让用户知道，否则设置/统计会静默丢失。"""
+        if not ok and not self._save_warned:
+            self._save_warned = True
+            try:
+                self.toast.show("保存失败", "无法写入数据目录，设置可能不会保留")
+            except tk.TclError:
+                pass
+        return ok
+
+    def _cancel_intro(self):
+        """取消尚未执行的入场动画任务（退出/切主题重建界面时必须调用）。"""
+        if self._intro_job is not None:
+            try:
+                self.root.after_cancel(self._intro_job)
+            except (tk.TclError, ValueError):
+                pass
+            self._intro_job = None
 
     def quit_app(self):
         try:
             self.config["window_pos"] = [self.root.winfo_x(), self.root.winfo_y()]
         except tk.TclError:
             pass
+        self._cancel_tick()
+        self._cancel_intro()
         self.save_config()
         self.save_stats()
         self.tray.stop()

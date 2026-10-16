@@ -18,6 +18,9 @@ dist/
 # 图标预览（由 tools/make_icon.py 生成）
 tools/preview.png
 
+# 界面截图由 tools/make_screenshot.py 生成，但 assets/screenshot-*.png
+# 需要随仓库分发（README 引用），因此这里不忽略。
+
 # IDE / 编辑器
 .idea/
 .vscode/

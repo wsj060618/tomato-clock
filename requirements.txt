@@ -1,2 +1,6 @@
 pystray>=0.19
 Pillow>=9.1
+
+# 打包发布还需要 PyInstaller（仅构建 exe 时用，运行程序不需要）：
+#     pip install -r requirements.txt pyinstaller
+# 详见 README「构建发布」。

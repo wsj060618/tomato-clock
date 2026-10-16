@@ -5,6 +5,27 @@ import time
 from . import storage
 
 
+def _as_int(value, default, minimum=None):
+    """尽量把配置值转成整数。
+
+    - 无法转换（None/字符串/其它损坏值）：退回 default
+    - 可转换但低于 minimum：钳制到 minimum（而不是退回 default），
+      这样 apply_settings(0, ...) 得到的是 1 分钟而不是默认的 25 分钟。
+    """
+    try:
+        result = int(value)
+    except (TypeError, ValueError):
+        result = default
+    if minimum is not None and result < minimum:
+        return minimum
+    return result
+
+
+def _as_dict(value):
+    """只接受 dict，其余（list/None/字符串等损坏数据）一律退回空字典。"""
+    return value if isinstance(value, dict) else {}
+
+
 class TimerCore:
     """番茄钟的阶段、计时与统计逻辑。
 
@@ -15,19 +36,19 @@ class TimerCore:
         self.config = config
         self.stats = stats
 
-        self.work_duration = max(1, int(config["work_duration"])) * 60
-        self.break_duration = max(1, int(config["break_duration"])) * 60
-        self.long_break_duration = max(1, int(config["long_break_duration"])) * 60
-        self.cycles_before_long_break = max(1, int(config["cycles_before_long_break"]))
-        self.auto_start = bool(config["auto_start"])
-        self.countdown_mode = bool(config["countdown_mode"])
+        self.work_duration = _as_int(config.get("work_duration"), 25, 1) * 60
+        self.break_duration = _as_int(config.get("break_duration"), 5, 1) * 60
+        self.long_break_duration = _as_int(config.get("long_break_duration"), 15, 1) * 60
+        self.cycles_before_long_break = _as_int(config.get("cycles_before_long_break"), 4, 1)
+        self.auto_start = bool(config.get("auto_start"))
+        self.countdown_mode = bool(config.get("countdown_mode", True))
 
         self.current_day = storage.today_key()
         self.task_name = ""
         config["task"] = ""
         config["task_date"] = self.current_day
 
-        self.cycle_completed = int(stats.get("cycle_completed", 0))
+        self.cycle_completed = _as_int(stats.get("cycle_completed"), 0, 0)
         self.cycles_in_set = 0
 
         self.current_duration = self.work_duration
@@ -79,7 +100,9 @@ class TimerCore:
     def _current(self, now):
         delta = (now - self.start_time) if self.is_running else 0.0
         if self.countdown_mode:
-            return self.current_duration - (self.elapsed_time + delta)
+            # 倒计时不允许出现负值（暂停/越界时 display_value 可能返回负数，
+            # 会让界面渲染出 -1:55 这种时间）
+            return max(0.0, self.current_duration - (self.elapsed_time + delta))
         return self.elapsed_time + delta
 
     def display_value(self):
@@ -126,21 +149,33 @@ class TimerCore:
         self.last_event = event
 
     # ----------------------------- 统计 -----------------------------
+    def _daily(self):
+        """返回 stats['daily']，损坏数据（list/None/字符串）一律重置为空字典。"""
+        daily = _as_dict(self.stats.get("daily"))
+        if daily is not self.stats.get("daily"):
+            self.stats["daily"] = daily
+        return daily
+
     def record_pomodoro(self):
-        day = self.stats.setdefault("daily", {}).setdefault(
-            storage.today_key(), {"count": 0, "focus_seconds": 0, "tasks": {}})
-        day["count"] = day.get("count", 0) + 1
-        day["focus_seconds"] = day.get("focus_seconds", 0) + self.work_duration
-        tasks = day.setdefault("tasks", {})
+        daily = self._daily()
+        key = storage.today_key()
+        # 当天的记录可能是损坏数据（数字/字符串等）：必须写回 daily，
+        # 否则番茄会记进一个临时字典里被丢掉。
+        day = _as_dict(daily.get(key))
+        daily[key] = day
+        day["count"] = _as_int(day.get("count"), 0, 0) + 1
+        day["focus_seconds"] = _as_int(day.get("focus_seconds"), 0, 0) + self.work_duration
+        tasks = _as_dict(day.get("tasks"))
+        day["tasks"] = tasks
         name = self.task_name.strip() or "未命名"
-        tasks[name] = tasks.get(name, 0) + 1
+        tasks[name] = _as_int(tasks.get(name), 0, 0) + 1
         self.cycle_completed += 1
         storage.save_stats(self.stats)
 
     def today_stats(self):
         """返回 (今日完成数, 今日专注分钟数)。"""
-        day = self.stats.get("daily", {}).get(storage.today_key(), {})
-        return day.get("count", 0), day.get("focus_seconds", 0) // 60
+        day = _as_dict(_as_dict(self.stats.get("daily")).get(storage.today_key()))
+        return _as_int(day.get("count"), 0, 0), _as_int(day.get("focus_seconds"), 0, 0) // 60
 
     # ----------------------------- 配置 -----------------------------
     def set_task(self, name):
@@ -160,11 +195,15 @@ class TimerCore:
         return False
 
     def apply_settings(self, work, break_time, long_break, cycles, auto_start):
-        """应用设置窗口的时长/间隔/自动开始，单位分钟。"""
-        self.work_duration = work * 60
-        self.break_duration = break_time * 60
-        self.long_break_duration = long_break * 60
-        self.cycles_before_long_break = cycles
+        """应用设置窗口的时长/间隔/自动开始，单位分钟。
+
+        与 __init__ 保持同样的下限钳制，避免绕过界面校验时出现 0 时长导致
+        "一进来就判定结束、白送一个番茄"。
+        """
+        self.work_duration = max(1, _as_int(work, 25, 1)) * 60
+        self.break_duration = max(1, _as_int(break_time, 5, 1)) * 60
+        self.long_break_duration = max(1, _as_int(long_break, 15, 1)) * 60
+        self.cycles_before_long_break = max(1, _as_int(cycles, 4, 1))
         self.auto_start = auto_start
         self.reset()
 

@@ -123,7 +123,7 @@ class FloatingBall:
             current = self.app.core.display_value()
         if self.window is None:
             return
-        text = f"{int(current // 60):02d}:{int(current % 60):02d}"
+        text = self.app._format_time(current)
         progress = self.app.core.progress(current)
         if (text != self._text or self.app.accent != self._accent
                 or self._progress is None or abs(progress - self._progress) > 0.003):
