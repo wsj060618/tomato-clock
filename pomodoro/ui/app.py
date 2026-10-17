@@ -16,6 +16,10 @@ from .settings_dialog import SettingsDialog
 from .task_dialog import TaskDialog
 from .toast import ToastManager
 
+# 进度环小于该角度时干脆不画：Tk 对极小 extent 会画出一个横跨 12 点两侧的
+# 小团块（看起来像"从左边冒出来"），正计时刚开始时正好命中。
+MIN_VISIBLE_ARC_DEG = 2.5
+
 
 class PomodoroApp:
     def __init__(self, root):
@@ -427,15 +431,21 @@ class PomodoroApp:
 
     @staticmethod
     def _ring_extent(fraction):
-        """把 0~1 的进度换算成 Tk 画弧的 extent。
+        """把 0~1 的进度换算成 Tk 画弧的 extent；返回 None 表示不画。
 
-        返回 None 表示"进度为 0"：调用方应隐藏弧，
-        否则 Tk 会在 start 点画出一小段跨越两侧的弧，
-        看起来像"从左边长出来一点"。
+        返回 None 的两种情况：
+        1. fraction <= 0：没有进度，自然不画。
+        2. 角度小于 MIN_VISIBLE_ARC_DEG：Tk 对极小 extent 的画法很糟 ——
+           它会在 12 点方向画出一个横跨左右两侧的小团块（实测 1~3 度
+           就是这个样子），看起来像"从左边冒出来一块"。正计时刚开始时
+           进度只有零点几度，正好命中这个情况，所以这里直接不画。
+
         负值 = 顺时针（从 12 点往右）。
         """
         fraction = max(0.0, min(1.0, fraction))
         if fraction <= 0.0:
+            return None
+        if fraction * 360.0 < MIN_VISIBLE_ARC_DEG:
             return None
         return -359.999 * fraction
 

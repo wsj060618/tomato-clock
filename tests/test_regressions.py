@@ -290,8 +290,26 @@ class RingExtentTest(unittest.TestCase):
 
     def test_extent_never_positive(self):
         """extent 恒为非正值：正值会让弧逆时针画（从左边长出来）。"""
-        for f in (0.001, 0.01, 0.25, 0.5, 0.99, 1.0):
-            self.assertLess(self.ring(f), 0)
+        for f in (0.01, 0.05, 0.25, 0.5, 0.99, 1.0):
+            value = self.ring(f)
+            self.assertIsNotNone(value)
+            self.assertLess(value, 0)
+
+    def test_tiny_arc_is_hidden_instead_of_blob(self):
+        """极小的进度不画弧，避免 Tk 在 12 点画出横跨两侧的小团块。
+
+        正计时刚开始时进度只有零点几度，Tk 会把它画成一个横跨 12 点
+        左右两侧的团块，看起来像"从左边冒出来一块"。
+        """
+        for deg in (0.0, 0.3, 1.0, 2.0, 2.4):
+            self.assertIsNone(self.ring(deg / 360.0), f"{deg} 度应隐藏")
+
+    def test_arc_appears_once_above_visibility_threshold(self):
+        """超过可见阈值后必须真的画出来（否则环永远不出现）。"""
+        for deg in (2.6, 3.0, 10.0, 102.0, 360.0):
+            value = self.ring(deg / 360.0)
+            self.assertIsNotNone(value, f"{deg} 度应可见")
+            self.assertAlmostEqual(value, -359.999 * deg / 360.0, places=2)
 
     def test_half_progress_is_half_circle(self):
         self.assertAlmostEqual(self.ring(0.5), -179.9995, places=3)
