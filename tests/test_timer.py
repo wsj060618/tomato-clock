@@ -111,11 +111,12 @@ class TimerCoreTest(unittest.TestCase):
         self.assertTrue(core.in_long_break)
         self.assertEqual(core.cycles_in_set, 0)
 
-    def test_reset_restarts_long_break_cycle(self):
+    def test_reset_keeps_long_break_cycle(self):
+        """长休循环只在启动时归零；reset()（重置/切模式/改设置）不清空。"""
         core = self.make_core(work_duration=1, cycles_before_long_break=2)
         core.cycles_in_set = 1
         core.reset()
-        self.assertEqual(core.cycles_in_set, 0)
+        self.assertEqual(core.cycles_in_set, 1)
 
     def test_break_returns_to_work(self):
         core = self.make_core()

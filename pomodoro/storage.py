@@ -56,8 +56,15 @@ def save_config(config):
 
 
 def load_stats():
-    """读取统计数据。"""
-    return _read_json(STATS_PATH, {"daily": {}, "cycle_completed": 0})
+    """读取统计数据。
+
+    `cycle_completed` 是早期版本用来判断长休息的历史字段，现已不再使用
+    （长休息改为按"本次运行"计数）。这里读到就丢弃，下次保存会从文件里
+    一并移走，避免留下让人误以为"长休息进度被持久化了"的残留数据。
+    """
+    stats = _read_json(STATS_PATH, {"daily": {}})
+    stats.pop("cycle_completed", None)
+    return stats
 
 
 def save_stats(stats):

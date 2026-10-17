@@ -48,7 +48,8 @@ class TimerCore:
         config["task"] = ""
         config["task_date"] = self.current_day
 
-        self.cycle_completed = _as_int(stats.get("cycle_completed"), 0, 0)
+        # 长休息循环计数：只在启动时归零，按"本次运行"维护，
+        # 不随「重置」/切模式/改设置清空，也不持久化到磁盘。
         self.cycles_in_set = 0
 
         self.current_duration = self.work_duration
@@ -90,11 +91,16 @@ class TimerCore:
         return self.is_running
 
     def reset(self):
+        """把当前计时恢复到工作阶段的起点。
+
+        注意：**不清空长休息循环计数**（cycles_in_set）。该计数按"本次运行"
+        维护，只在应用启动时归零；否则点「重置」、切换计时模式、保存设置
+        都会把长休息进度一起清掉，用户会觉得"明明做了几个番茄又从头数"。
+        """
         self.is_running = False
         self.elapsed_time = 0.0
         self.is_working = True
         self.in_long_break = False
-        self.cycles_in_set = 0
         self.current_duration = self.work_duration
 
     def _current(self, now):
@@ -169,7 +175,6 @@ class TimerCore:
         day["tasks"] = tasks
         name = self.task_name.strip() or "未命名"
         tasks[name] = _as_int(tasks.get(name), 0, 0) + 1
-        self.cycle_completed += 1
         storage.save_stats(self.stats)
 
     def today_stats(self):

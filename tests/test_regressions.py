@@ -54,8 +54,8 @@ class StorageWriteTest(unittest.TestCase):
         self.assertEqual(storage.load_config()["work_duration"], 30)
 
     def test_save_stats_reports_success(self):
-        self.assertTrue(storage.save_stats({"daily": {}, "cycle_completed": 7}))
-        self.assertEqual(storage.load_stats()["cycle_completed"], 7)
+        self.assertTrue(storage.save_stats({"daily": {}}))
+        self.assertEqual(storage.load_stats(), {"daily": {}})
 
     def test_save_failure_returns_false_without_raising(self):
         """目标是已存在的文件（当目录用），写入必然失败。"""
@@ -210,13 +210,45 @@ class LongBreakTest(unittest.TestCase):
         self.assertFalse(core.in_long_break)
         self.assertEqual(core.current_duration, core.work_duration)
 
-    def test_cycles_reset_per_session_not_from_history(self):
-        """长休间隔按本次运行计算，不能被历史 cycle_completed 影响。"""
-        stats = {"daily": {}, "cycle_completed": 99}
+    def test_cycles_start_at_zero_on_each_launch(self):
+        """长休循环只在启动时归零：新实例的计数必须从 0 开始。"""
+        stats = {"daily": {}}
         core = TimerCore(make_config(cycles_before_long_break=3), stats)
         self.assertEqual(core.cycles_in_set, 0)
         self.finish_phase(core)
         self.assertFalse(core.in_long_break)     # 第 1 个番茄后应为普通休息
+
+    def test_reset_does_not_clear_long_break_cycle(self):
+        """点「重置」不应清空长休循环计数（只在启动时归零）。"""
+        core = self.make_core(cycles_before_long_break=4)
+        core.cycles_in_set = 3
+        core.reset()
+        self.assertEqual(core.cycles_in_set, 3, "重置后长休进度应保留")
+
+    def test_mode_switch_does_not_clear_long_break_cycle(self):
+        """切换倒计时/正计时走 reset_timer -> reset()，也不应清零。"""
+        core = self.make_core(cycles_before_long_break=4)
+        core.cycles_in_set = 2
+        core.countdown_mode = not core.countdown_mode
+        core.reset()
+        self.assertEqual(core.cycles_in_set, 2)
+
+    def test_apply_settings_does_not_clear_long_break_cycle(self):
+        """保存设置（apply_settings 内部会 reset）也不应清零。"""
+        core = self.make_core(cycles_before_long_break=4)
+        core.cycles_in_set = 2
+        core.apply_settings(25, 5, 15, 4, False)
+        self.assertEqual(core.cycles_in_set, 2)
+
+    def test_cycle_still_resets_after_long_break(self):
+        """跑满一轮后计数归零，开始下一轮（这是正常的循环归零）。"""
+        core = self.make_core(cycles_before_long_break=2)
+        self.finish_phase(core)          # work -> break, cycles=1
+        self.assertEqual(core.cycles_in_set, 1)
+        self.finish_phase(core)          # break -> work
+        self.finish_phase(core)          # work -> long, cycles 归零
+        self.assertTrue(core.in_long_break)
+        self.assertEqual(core.cycles_in_set, 0)
 
 
 class TimeFormatTest(unittest.TestCase):
