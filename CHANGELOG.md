@@ -3,6 +3,22 @@
 本项目版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)（SemVer）。
 版本号唯一来源为 `pomodoro/__init__.py` 中的 `__version__`。
 
+## [Unreleased]
+
+### 工程与构建
+- 新增 `pyproject.toml`（setuptools 构建后端）与 `MANIFEST.in`，支持
+  `python -m build` 生成 sdist 与 wheel，版本号动态读取 `pomodoro/__init__.py`；
+  依赖声明统一到 `[project].dependencies`，`requirements.txt` 保留兼容
+- 新增 `python -m pomodoro` 启动方式与 `tomato-clock` 命令入口；资源定位兼容
+  wheel 安装（图标随 `pomodoro/assets` 分发，源码运行与 PyInstaller 打包行为不变）
+- PyInstaller 打包配置由 `番茄钟.spec` 更名为 `TomatoClock.spec`，与仓库命名统一
+- 新增 GitHub Actions 工作流 `.github/workflows/ci.yml`：在 Python 3.9 / 3.10 /
+  3.12 / 3.13 上构建 sdist + wheel 并运行全部单元测试，Windows 任务用 PyInstaller
+  打包 exe 并上传产物
+- 新增 `CONTRIBUTING.md`、`CODE_OF_CONDUCT.md` 与 Issue / PR 模板，README 补充
+  构建 Python 包与参与贡献说明
+- 为全部单元测试补充中文 docstring，清理与项目无关的遗留文件
+
 ## [2.3.6] - 2026-10-17
 
 ### 变更
