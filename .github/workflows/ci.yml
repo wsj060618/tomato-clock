@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: 构建与测试（Python ${{ matrix.python-version }}）
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.10", "3.12", "3.13"]
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: 安装构建工具
+        run: python -m pip install --upgrade pip build
+
+      - name: 构建 sdist 与 wheel
+        run: python -m build
+
+      - name: 校验 wheel 可安装、可导入
+        run: |
+          python -m pip install --no-deps dist/*.whl
+          cd /tmp && python -c "import pomodoro; print('pomodoro', pomodoro.__version__)"
+
+      - name: 运行单元测试
+        run: python -m unittest discover -s tests -v
+
+  package-windows:
+    name: Windows 打包（PyInstaller）
+    runs-on: windows-latest
+    needs: build-and-test
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: 安装依赖与打包工具
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+
+      - name: PyInstaller 打包
+        shell: pwsh
+        run: |
+          $spec = (Get-ChildItem -Filter *.spec | Select-Object -First 1).FullName
+          python -m PyInstaller --noconfirm $spec
+
+      - name: 上传 Windows 免安装目录
+        uses: actions/upload-artifact@v4
+        with:
+          name: TomatoClock-windows
+          path: dist/TomatoClock-v*
+          if-no-files-found: error

@@ -1,0 +1,54 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tomato-clock"
+dynamic = ["version"]
+description = "面向 Windows 的番茄工作法计时器：倒计时/正计时、系统托盘、桌面悬浮球、深浅主题与本地统计"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "wsj060618" }]
+keywords = ["pomodoro", "timer", "tkinter", "windows", "番茄钟"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Win32 (MS Windows)",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Office/Business",
+]
+dependencies = [
+    "pystray>=0.19",
+    "Pillow>=9.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "build>=1.2",
+    "pyinstaller>=6.14",
+]
+
+[project.scripts]
+tomato-clock = "pomodoro.__main__:main"
+
+[project.urls]
+Homepage = "https://github.com/wsj060618/tomato-clock"
+Repository = "https://github.com/wsj060618/tomato-clock"
+Issues = "https://github.com/wsj060618/tomato-clock/issues"
+Changelog = "https://github.com/wsj060618/tomato-clock/blob/main/CHANGELOG.md"
+
+[tool.setuptools]
+py-modules = ["main"]
+
+[tool.setuptools.packages.find]
+include = ["pomodoro*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "pomodoro.__version__" }
+
+[tool.setuptools.package-data]
+pomodoro = ["assets/*.png"]

@@ -1,0 +1,10 @@
+include README.md
+include CHANGELOG.md
+include LICENSE
+include requirements.txt
+include version_info.txt
+include TomatoClock.spec
+recursive-include assets *.png *.ico
+recursive-include installer *.iss *.isl
+recursive-include tools *.py *.ps1
+recursive-include tests *.py

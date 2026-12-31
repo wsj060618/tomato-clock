@@ -3,7 +3,8 @@
 [![Release](https://img.shields.io/github/v/release/wsj060618/tomato-clock?style=flat-square&label=release&color=FF6B6B)](https://github.com/wsj060618/tomato-clock/releases)
 [![License](https://img.shields.io/github/license/wsj060618/tomato-clock?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6?style=flat-square)](https://github.com/wsj060618/tomato-clock/releases)
-[![Python](https://img.shields.io/badge/python-3.8%2B-3776AB?style=flat-square)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/python-3.9%2B-3776AB?style=flat-square)](https://www.python.org/)
+[![CI](https://github.com/wsj060618/tomato-clock/actions/workflows/ci.yml/badge.svg)](https://github.com/wsj060618/tomato-clock/actions/workflows/ci.yml)
 
 > 基于 Python + Tkinter 的轻量番茄钟：倒计时 / 正计时、系统托盘、桌面悬浮球、深浅主题与本地统计。
 
@@ -58,7 +59,7 @@
 ## 快速开始
 
 ### 环境要求
-- Python 3.8+
+- Python 3.9+
 - Tkinter（Python 标准库自带）
 - pystray、Pillow（系统托盘与自绘控件；未安装时应用可降级运行）
 
@@ -69,6 +70,13 @@ git clone https://github.com/wsj060618/tomato-clock.git
 cd tomato-clock
 pip install -r requirements.txt
 python main.py
+```
+
+也可以按包安装（同时获得 `tomato-clock` 命令，详见 `pyproject.toml`）：
+
+```bash
+pip install -e ".[dev]"     # 可编辑安装，附带 build、pyinstaller
+tomato-clock                # 等价于 python main.py / python -m pomodoro
 ```
 
 ### 运行测试
@@ -126,10 +134,16 @@ python tools/run_tests.py
 ```
 tomato-clock/
 ├── main.py                     # 程序入口
-├── 番茄钟.spec                  # PyInstaller 打包配置
+├── TomatoClock.spec            # PyInstaller 打包配置
+├── pyproject.toml              # 构建配置与依赖声明（setuptools）
+├── requirements.txt            # 运行依赖（pip install -r 用）
+├── CONTRIBUTING.md             # 贡献指南
+├── CODE_OF_CONDUCT.md          # 行为准则
 ├── version_info.txt            # exe 版本信息（由脚本生成）
 ├── CHANGELOG.md                # 版本历史
+├── .github/                    # CI 工作流与 Issue / PR 模板
 ├── pomodoro/
+│   ├── __main__.py             # python -m pomodoro 入口
 │   ├── constants.py            # 常量、默认配置、主题配色
 │   ├── theme.py                # 主题、颜色工具与 DPI 缩放
 │   ├── storage.py              # 配置 / 统计持久化（原子写入）
@@ -167,6 +181,15 @@ tomato-clock/
 
 ## 开发
 
+### 构建 Python 包
+
+项目元数据、依赖声明与构建配置都在 `pyproject.toml`（setuptools 构建后端，PEP 517），版本号取自 `pomodoro/__init__.py` 的 `__version__`：
+
+```bash
+pip install build
+python -m build        # 产物输出到 dist/：tomato_clock-<版本>.tar.gz 与 .whl
+```
+
 ### 构建发布
 
 发布产物包括安装包与便携 zip。一键构建：
@@ -187,7 +210,7 @@ powershell -ExecutionPolicy Bypass -File tools\build_release.ps1
 
 ```bash
 python tools/make_version_info.py
-pyinstaller 番茄钟.spec
+pyinstaller TomatoClock.spec
 iscc /DAppVersion=<版本> installer/TomatoClock.iss
 ```
 
@@ -203,9 +226,9 @@ git tag v2.3.0
 git push origin main --tags
 ```
 
-## 问题反馈
+## 参与贡献
 
-如遇到问题或有功能建议，欢迎通过 [Issues](https://github.com/wsj060618/tomato-clock/issues) 反馈。
+欢迎通过 [Issues](https://github.com/wsj060618/tomato-clock/issues) 反馈问题，也欢迎 Fork 后提交 Pull Request。提交前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)（开发环境、分支与提交规范、测试要求、发布流程）；参与讨论请遵守 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)。CI 配置见 [.github/workflows/ci.yml](.github/workflows/ci.yml)。
 
 ## 许可证
 

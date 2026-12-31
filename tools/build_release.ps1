@@ -19,7 +19,7 @@ if (-not (Test-Path -LiteralPath $Python)) { $Python = "python" }
 & $Python (Join-Path $Root "tools\make_version_info.py")
 if ($LASTEXITCODE -ne 0) { throw "make_version_info failed" }
 
-# 3. PyInstaller onedir（用 *.spec 匹配，避开中文文件名编码问题）
+# 3. PyInstaller onedir（打包配置统一使用英文文件名 TomatoClock.spec）
 $spec = (Get-ChildItem -LiteralPath $Root -Filter *.spec | Select-Object -First 1).FullName
 if (-not $spec) { throw "No .spec file found" }
 & $Python -m PyInstaller --noconfirm $spec
