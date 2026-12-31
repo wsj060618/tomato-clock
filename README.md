@@ -4,7 +4,7 @@
 [![License](https://img.shields.io/github/license/wsj060618/tomato-clock?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6?style=flat-square)](https://github.com/wsj060618/tomato-clock/releases)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB?style=flat-square)](https://www.python.org/)
-[![CI](https://github.com/wsj060618/tomato-clock/actions/workflows/ci.yml/badge.svg)](https://github.com/wsj060618/tomato-clock/actions/workflows/ci.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/wsj060618/tomato-clock/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/wsj060618/tomato-clock/actions/workflows/ci.yml)
 
 > 基于 Python + Tkinter 的轻量番茄钟：倒计时 / 正计时、系统托盘、桌面悬浮球、深浅主题与本地统计。
 
