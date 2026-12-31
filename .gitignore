@@ -33,9 +33,3 @@ tools/preview.png
 Thumbs.db
 Desktop.ini
 .DS_Store
-
-# 其他文件
-/_bench_plugins.mjs
-/._bench_plugins.mjs.21840.09f0d284-91f4-4397-bc83-5d32109e7d0c.tmpdir/_bench_plugins.mjs.tmp
-/_sweep.mjs
-/_sweep.sh
