@@ -50,10 +50,12 @@ class StorageWriteTest(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_save_config_reports_success(self):
+        """配置保存成功时返回 True，内容可读回。"""
         self.assertTrue(storage.save_config({"work_duration": 30}))
         self.assertEqual(storage.load_config()["work_duration"], 30)
 
     def test_save_stats_reports_success(self):
+        """统计保存成功时返回 True，内容可读回。"""
         self.assertTrue(storage.save_stats({"daily": {}}))
         self.assertEqual(storage.load_stats(), {"daily": {}})
 
@@ -66,6 +68,7 @@ class StorageWriteTest(unittest.TestCase):
         self.assertFalse(storage.save_config({"work_duration": 30}))
 
     def test_serialization_failure_preserves_existing_data(self):
+        """序列化中途抛异常时保存返回 False，原有统计文件不被破坏。"""
         storage.save_stats({"daily": {"2026-01-01": {"count": 9}}, "cycle_completed": 9})
 
         class Unserializable(dict):
@@ -76,6 +79,7 @@ class StorageWriteTest(unittest.TestCase):
         self.assertEqual(storage.load_stats()["daily"]["2026-01-01"]["count"], 9)
 
     def test_no_tmp_file_left_behind_on_failure(self):
+        """写入失败后目录里不残留临时 .tmp 文件。"""
         blocker = os.path.join(self.tmp, "blocker2")
         with open(blocker, "w", encoding="utf-8") as f:
             f.write("x")
@@ -93,17 +97,20 @@ class CorruptDataTest(unittest.TestCase):
         return TimerCore(make_config(**overrides), stats)
 
     def test_corrupt_daily_shapes_do_not_crash(self):
+        """daily 字段被写成列表、None、字符串或数字时不崩溃。"""
         for bad in ([], None, "x", 3):
             core = self.make_core({"daily": bad})
             core.record_pomodoro()          # 不应抛异常
             self.assertGreaterEqual(core.today_stats()[0], 0)
 
     def test_corrupt_day_entry_does_not_crash(self):
+        """当天统计条目不是字典时不崩溃，并能正常记录一次番茄。"""
         core = self.make_core({"daily": {storage.today_key(): 3}})
         core.record_pomodoro()
         self.assertEqual(core.today_stats()[0], 1)
 
     def test_corrupt_tasks_and_count_types_do_not_crash(self):
+        """count/focus_seconds 为字符串、tasks 为列表时能容错并继续累加。"""
         stats = {"daily": {storage.today_key(): {"count": "2", "focus_seconds": "60",
                                                  "tasks": []}}}
         core = self.make_core(stats)
@@ -111,17 +118,21 @@ class CorruptDataTest(unittest.TestCase):
         self.assertEqual(core.today_stats()[0], 3)   # "2" 被当作 2
 
     def test_corrupt_config_types_do_not_crash(self):
+        """配置项被写成非数字或非法值时回退到安全下限。"""
         for bad in ("abc", None, 0, -5, "25.5"):
             core = self.make_core(work_duration=bad)
             self.assertGreaterEqual(core.work_duration, 60)
 
     def test_zero_and_negative_durations_clamp_to_minimum(self):
+        """时长为 0 或负数时被钳制到最小值。"""
         self.assertEqual(self.make_core(work_duration=0).work_duration, 60)
         self.assertEqual(self.make_core(work_duration=-5).work_duration, 60)
         self.assertEqual(self.make_core(cycles_before_long_break=0).cycles_before_long_break, 1)
 
 
 class TimerBoundaryTest(unittest.TestCase):
+    """倒计时边界：超时或暂停超时后显示值不得为负。"""
+
     def make_core(self, **overrides):
         return TimerCore(make_config(**overrides), {"daily": {}, "cycle_completed": 0})
 
@@ -134,6 +145,7 @@ class TimerBoundaryTest(unittest.TestCase):
         self.assertEqual(core.current_duration, 60)
 
     def test_countdown_never_returns_negative(self):
+        """倒计时超出总时长后显示值仍为 0。"""
         core = self.make_core(work_duration=1)
         core.is_running = True
         core.start_time = 0
@@ -141,6 +153,7 @@ class TimerBoundaryTest(unittest.TestCase):
         self.assertEqual(core.display_value(), 0.0)
 
     def test_countdown_clamped_when_paused_past_zero(self):
+        """暂停状态下已超时，显示值同样被钳制为 0。"""
         core = self.make_core(work_duration=1)
         core.elapsed_time = core.current_duration + 10
         self.assertEqual(core.display_value(), 0.0)
@@ -168,16 +181,19 @@ class LongBreakTest(unittest.TestCase):
         return seq
 
     def test_long_break_after_n_work_sessions(self):
+        """每完成 N 个工作阶段插入一次长休息，之后继续新一轮循环。"""
         core = self.make_core(cycles_before_long_break=4)
         seq = self.phase_sequence(core, 9)
         self.assertEqual(seq, ["break", "work", "break", "work",
                                "break", "work", "long", "work", "break"])
 
     def test_long_break_every_single_cycle(self):
+        """N=1 时每个工作阶段后都进入长休息。"""
         core = self.make_core(cycles_before_long_break=1)
         self.assertEqual(self.phase_sequence(core, 4), ["long", "work", "long", "work"])
 
     def test_long_break_duration_applied(self):
+        """进入长休息后当前时长取长休息设置，阶段键为 long。"""
         core = self.make_core(cycles_before_long_break=1, long_break_duration=20)
         self.finish_phase(core)
         self.assertTrue(core.in_long_break)
@@ -202,6 +218,7 @@ class LongBreakTest(unittest.TestCase):
         self.assertEqual(core.today_stats()[0], 1)
 
     def test_reset_breaks_out_of_long_break(self):
+        """长休息中执行重置会回到工作阶段。"""
         core = self.make_core(cycles_before_long_break=1)
         self.finish_phase(core)
         self.assertEqual(core.phase_key(), "long")
@@ -273,20 +290,24 @@ class TimeFormatTest(unittest.TestCase):
         self.assertEqual(self.fmt(25 * 60 - 0.999), "25:00")
 
     def test_rolls_over_exactly_on_second_boundary(self):
+        """剩余时间在整秒边界处进位（如 59.001 秒显示 01:00）。"""
         self.assertEqual(self.fmt(25 * 60 - 1.0), "24:59")
         self.assertEqual(self.fmt(60.0), "01:00")
         self.assertEqual(self.fmt(59.001), "01:00")
         self.assertEqual(self.fmt(59.0), "00:59")
 
     def test_zero_and_negative_clamp(self):
+        """0 与负数格式化为 00:00。"""
         self.assertEqual(self.fmt(0.0), "00:00")
         self.assertEqual(self.fmt(-5.0), "00:00")
 
     def test_never_shows_negative_time(self):
+        """任意负值都不会显示成负数时间。"""
         for value in (-0.1, -1.0, -59.0, -3600.0):
             self.assertEqual(self.fmt(value), "00:00")
 
     def test_format_is_mm_ss(self):
+        """格式化结果始终是两位分、两位秒的 MM:SS 形式。"""
         import re
         for value in (0.0, 1.0, 59.0, 60.0, 3599.0, 1500.0):
             self.assertRegex(self.fmt(value), r"^\d{2}:\d{2}$")
@@ -304,6 +325,7 @@ class RingExtentTest(unittest.TestCase):
         cls.ring = staticmethod(PomodoroApp._ring_extent)
 
     def test_full_progress_is_almost_full_circle(self):
+        """进度为 1 时进度环弧长接近整圆（-359.999）。"""
         self.assertAlmostEqual(self.ring(1.0), -359.999, places=3)
 
     def test_zero_progress_hides_arc(self):
@@ -344,6 +366,7 @@ class RingExtentTest(unittest.TestCase):
             self.assertAlmostEqual(value, -359.999 * deg / 360.0, places=2)
 
     def test_half_progress_is_half_circle(self):
+        """进度为 0.5 时进度环弧长为半圆（-179.9995）。"""
         self.assertAlmostEqual(self.ring(0.5), -179.9995, places=3)
 
     def test_sweep_factor_is_monotonic(self):
@@ -423,6 +446,7 @@ class AppRingSyncTest(unittest.TestCase):
         self.assertAlmostEqual(self.ring_extent_or_zero(), -359.999, places=2)
 
     def test_pressing_pause_renders_immediately(self):
+        """点击暂停后立即重绘进度环，不等待下一次定时刷新。"""
         self.app.toggle_timer()          # 开始
         self.app.core.elapsed_time = 300.0   # 手动推进 5 分钟
         self.app.toggle_timer()          # 暂停
@@ -689,6 +713,7 @@ class SettingsCloseTest(unittest.TestCase):
 
     # ---------- 用例 ----------
     def test_close_without_changes_does_not_ask(self):
+        """设置未改动时关闭窗口不弹确认框。"""
         win = self.open_settings()
         self.close_button(win).event_generate("<Button-1>")
         self.root.update()
@@ -696,6 +721,7 @@ class SettingsCloseTest(unittest.TestCase):
         self.assertFalse(win.winfo_exists())
 
     def test_close_with_changes_asks_and_saves(self):
+        """设置改动后关闭会弹确认框，选择“保存”则应用新设置。"""
         self.FakeConfirm.next_result = True
         win = self.open_settings()
         self.set_fields(win, ["99", "9", "19", "9"])
@@ -710,6 +736,7 @@ class SettingsCloseTest(unittest.TestCase):
         self.assertFalse(win.winfo_exists())
 
     def test_close_with_changes_discards_when_cancelled(self):
+        """设置改动后关闭弹确认框，选择“放弃”则丢弃修改。"""
         self.FakeConfirm.next_result = False
         win = self.open_settings()
         self.set_fields(win, ["77", "7", "17", "7"])
