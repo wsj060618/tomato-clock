@@ -12,7 +12,7 @@
 - 新增 `python -m pomodoro` 启动方式与 `tomato-clock` 命令入口；资源定位兼容
   wheel 安装（图标随 `pomodoro/assets` 分发，源码运行与 PyInstaller 打包行为不变）
 - PyInstaller 打包配置由 `番茄钟.spec` 更名为 `TomatoClock.spec`，与仓库命名统一
-- 新增 GitHub Actions 工作流 `.github/workflows/ci.yml`：在 Python 3.9 / 3.10 /
+- 新增 GitHub Actions 工作流 `.github/workflows/ci.yml`：在 Python 3.10 / 3.11 /
   3.12 / 3.13 上构建 sdist + wheel 并运行全部单元测试，Windows 任务用 PyInstaller
   打包 exe 并上传产物
 - 新增 `CONTRIBUTING.md`、`CODE_OF_CONDUCT.md` 与 Issue / PR 模板，README 补充

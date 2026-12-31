@@ -7,7 +7,7 @@ name = "tomato-clock"
 dynamic = ["version"]
 description = "面向 Windows 的番茄工作法计时器：倒计时/正计时、系统托盘、桌面悬浮球、深浅主题与本地统计"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "wsj060618" }]

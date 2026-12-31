@@ -17,7 +17,7 @@
 
 ## 2. 本地开发环境
 
-项目要求 Python 3.9 及以上、Windows 10/11（64 位），界面使用标准库 Tkinter。
+项目要求 Python 3.10 及以上、Windows 10/11（64 位），界面使用标准库 Tkinter。
 
 ```bash
 git clone https://github.com/wsj060618/tomato-clock.git
@@ -77,7 +77,7 @@ python main.py                  # 或 python -m pomodoro
 
 - **分层**：计时状态机（`pomodoro/timer.py`）、配置与统计持久化（`pomodoro/storage.py`）为纯逻辑，不得依赖 Tkinter；界面代码放在 `pomodoro/ui/`，不得直接读写磁盘文件，统一调用 `storage`。
 - **资源路径**：读取图标等资源一律通过 `pomodoro/resources.py` 的 `resource_path()`，保证源码运行、wheel 安装、PyInstaller 打包三种方式都能找到文件。
-- **版本兼容**：代码保持 Python 3.9 可运行，不使用更高版本才有的语法或标准库接口。
+- **版本兼容**：代码保持 Python 3.10 可运行，不使用更高版本才有的语法或标准库接口。
 - **新增依赖**：先在 Issue 中说明理由，批准后同时更新 `pyproject.toml` 的 `dependencies` 与 `requirements.txt`，并保证缺失该依赖时程序能降级运行。
 - **风格**：沿用现有模块的命名与注释风格（中文文档字符串），不引入无关的格式化改动。
 
@@ -92,7 +92,7 @@ python main.py                  # 或 python -m pomodoro
   # 等价于：python -m unittest discover -s tests -v
   ```
 
-- GitHub Actions（`.github/workflows/ci.yml`）会在 push 与 Pull Request 时自动执行 `python -m build` 构建 sdist/wheel，并在 Python 3.9、3.10、3.12、3.13 上运行全部测试；合并前要求 CI 全绿。
+- GitHub Actions（`.github/workflows/ci.yml`）会在 push 与 Pull Request 时自动执行 `python -m build` 构建 sdist/wheel，并在 Python 3.10、3.11、3.12、3.13 上运行全部测试；合并前要求 CI 全绿。
 
 ## 6. 文档要求
 
